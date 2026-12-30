@@ -22,6 +22,7 @@
 
 #include <ArduinoJson.h>
 #include "config/SecureStorage.h"
+#include "display/BrightnessSchedule.h"
 #include <string>
 #include <cstdint>
 #include <SPI.h>
@@ -61,6 +62,7 @@ class ConfigManager {
     std::string filename;
     SecureStorage secure;
     uint8_t lcd_rotation = 4;
+    BrightnessSettings brightness;
     std::string ntp_server;
 
     const char* getNtpServer() const { return ntp_server.c_str(); }

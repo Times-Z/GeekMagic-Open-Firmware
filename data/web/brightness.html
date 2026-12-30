@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Brightness</title>
+    <link rel="stylesheet" href="./css/pico.min.css" />
+    <link rel="stylesheet" href="./css/style.css" />
+    <script src="./js/alpinejs.min.js" defer></script>
+    <script src="./js/utils.js"></script>
+    <script src="./js/themeSwitcher.js"></script>
+    <script src="./js/brightnessHandler.js"></script>
+    <script src="./js/main.js"></script>
+  </head>
+  <body>
+    <main class="container">
+      <header id="header-placeholder"></header>
+
+      <a href="./index.html" class="wifi-back-link">← Back to Home</a>
+
+      <section x-data="brightnessHandler()" x-init="init()">
+        <h2>Display Brightness</h2>
+
+        <label for="brightness">
+          Brightness: <span x-text="day + '%'"></span>
+        </label>
+        <input
+          id="brightness"
+          type="range"
+          min="1"
+          max="100"
+          x-model.number="day"
+          x-bind:disabled="loading"
+        />
+
+        <label for="night-schedule">
+          <input
+            id="night-schedule"
+            type="checkbox"
+            role="switch"
+            x-model="schedule"
+            x-bind:disabled="loading"
+          />
+          Dim the screen at night
+        </label>
+
+        <div x-show="schedule">
+          <label for="night-brightness">
+            Night brightness: <span x-text="night + '%'"></span>
+          </label>
+          <input
+            id="night-brightness"
+            type="range"
+            min="0"
+            max="100"
+            x-model.number="night"
+            x-bind:disabled="loading"
+          />
+
+          <div class="grid">
+            <label>
+              From
+              <input type="time" x-model="start" x-bind:disabled="loading" />
+            </label>
+            <label>
+              To
+              <input type="time" x-model="end" x-bind:disabled="loading" />
+            </label>
+          </div>
+
+          <small>
+            0% turns the screen off. The schedule starts once the time is synced
+            (NTP) and uses this browser's time zone
+            (<span x-text="zoneText()"></span>). Save again after a daylight
+            saving change.
+          </small>
+        </div>
+
+        <div style="margin-top: 0.5em">
+          <button
+            type="button"
+            class="primary"
+            @click="save()"
+            x-bind:disabled="loading || !loaded"
+          >
+            Save
+          </button>
+        </div>
+
+        <p x-text="statusMsg" role="status"></p>
+      </section>
+
+      <footer id="footer-placeholder"></footer>
+    </main>
+  </body>
+</html>

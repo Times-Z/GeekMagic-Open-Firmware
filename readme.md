@@ -282,6 +282,11 @@ Note: The Wi-Fi credentials and API token in config.json are migrated to EEPROM 
 - `wifi_password`: Your WiFi password
 - `api_token`: Bearer token for API authentication
 - `lcd_rotation`: Display rotation setting
+- `brightness`: Display brightness in percent (1 to 100, default 100)
+- `night_schedule`: `true` to use `night_brightness` between `night_start` and `night_end` (default `false`)
+- `night_brightness`: Brightness during the night period in percent (0 turns the backlight off, default 20)
+- `night_start` / `night_end`: Night period in minutes after local midnight (default 1320 and 420, 22:00 to 07:00)
+- `utc_offset`: Local time minus UTC in minutes (the web page fills it in from the browser)
 - `ntp_server`: NTP server for time synchronization
 
 Security of stored secrets:

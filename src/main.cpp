@@ -210,6 +210,7 @@ void loop() {
         ntpClient->loop();
     }
 
+    DisplayManager::updateBrightness();
     DisplayManager::update();
 
     if (METRICS_ENDPOINT[0] != '\0' && wifiManager != nullptr && WiFiManager::isConnected() &&

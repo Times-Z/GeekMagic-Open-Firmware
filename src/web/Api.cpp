@@ -104,6 +104,19 @@ void registerApiEndpoints(Webserver* webserver) {
     // responses=200:application/json,400:application/json,401:application/json
     webserver->raw().on("/api/v1/display/rotation", HTTP_POST, [webserver]() { handleDisplayRotationSet(webserver); });
 
+    // @openapi {get} /display/brightness version=v1 group=Display summary="Get display brightness and night schedule"
+    // requiresAuth=true responses=200:application/json,401:application/json
+    webserver->raw().on("/api/v1/display/brightness", HTTP_GET,
+                        [webserver]() { handleDisplayBrightnessGet(webserver); });
+
+    // @openapi {post} /display/brightness version=v1 group=Display summary="Set display brightness and night schedule"
+    // requiresAuth=true requestBody=application/json
+    // requestBodySchema=brightness:integer,night_brightness:integer,night_schedule:boolean,night_start:integer,night_end:integer,utc_offset:integer
+    // example={"brightness":100,"night_brightness":20,"night_schedule":true,"night_start":1320,"night_end":420,"utc_offset":60}
+    // responses=200:application/json,400:application/json,401:application/json,500:application/json
+    webserver->raw().on("/api/v1/display/brightness", HTTP_POST,
+                        [webserver]() { handleDisplayBrightnessSet(webserver); });
+
     // @openapi {post} /reboot version=v1 group=System summary="Reboot the device" requiresAuth=true
     // responses=200:application/json,401:application/json
     webserver->raw().on("/api/v1/reboot", HTTP_POST, [webserver]() { handleReboot(webserver); });
@@ -941,6 +954,104 @@ void handleDisplayRotationSet(Webserver* webserver) {
     webserver->raw().send(HTTP_CODE_OK, "application/json", json);
 
     Logger::info(("Display rotation updated to " + String(newRotation)).c_str(), "API");
+}
+
+/**
+ * @brief Send the current brightness settings
+ *
+ * @return void
+ */
+static void sendBrightness(Webserver* webserver) {
+    const BrightnessSettings& settings = configManager.brightness;
+
+    JsonDocument doc;
+    doc["status"] = "ok";
+    doc["brightness"] = settings.day;
+    doc["night_brightness"] = settings.night;
+    doc["night_schedule"] = settings.schedule;
+    doc["night_start"] = settings.start;
+    doc["night_end"] = settings.end;
+    doc["utc_offset"] = settings.utcOffset;
+
+    String json;
+    serializeJson(doc, json);
+
+    setCorsHeaders(webserver);
+    webserver->raw().send(HTTP_CODE_OK, "application/json", json);
+}
+
+/**
+ * @brief Send a brightness error response
+ *
+ * @return void
+ */
+static void sendBrightnessError(Webserver* webserver, int code, const char* message) {
+    JsonDocument doc;
+    doc["status"] = "error";
+    doc["message"] = message;
+
+    String json;
+    serializeJson(doc, json);
+
+    setCorsHeaders(webserver);
+    webserver->raw().send(code, "application/json", json);
+}
+
+/**
+ * @brief Get display brightness and night schedule
+ */
+void handleDisplayBrightnessGet(Webserver* webserver) {
+    if (!requireBearerToken(webserver)) {
+        return;
+    }
+
+    sendBrightness(webserver);
+}
+
+/**
+ * @brief Set display brightness and night schedule, applied immediately
+ */
+void handleDisplayBrightnessSet(Webserver* webserver) {
+    if (!requireBearerToken(webserver)) {
+        return;
+    }
+
+    JsonDocument body;
+
+    if (deserializeJson(body, webserver->raw().arg("plain")) || !body["brightness"].is<int>() ||
+        !body["night_brightness"].is<int>() || !body["night_schedule"].is<bool>() || !body["night_start"].is<int>() ||
+        !body["night_end"].is<int>() || !body["utc_offset"].is<int>()) {
+        sendBrightnessError(webserver, HTTP_CODE_BAD_REQUEST, "Invalid JSON or missing field");
+        return;
+    }
+
+    const int day = body["brightness"];
+    const int night = body["night_brightness"];
+    const int start = body["night_start"];
+    const int end = body["night_end"];
+    const int utcOffset = body["utc_offset"];
+
+    if (!brightnessValid(day, night, start, end, utcOffset)) {
+        sendBrightnessError(webserver, HTTP_CODE_BAD_REQUEST, "Value out of range");
+        return;
+    }
+
+    BrightnessSettings& settings = configManager.brightness;
+    settings.day = static_cast<uint8_t>(day);
+    settings.night = static_cast<uint8_t>(night);
+    settings.schedule = body["night_schedule"];
+    settings.start = static_cast<uint16_t>(start);
+    settings.end = static_cast<uint16_t>(end);
+    settings.utcOffset = static_cast<int16_t>(utcOffset);
+
+    DisplayManager::updateBrightness();
+
+    if (!configManager.save()) {
+        sendBrightnessError(webserver, HTTP_CODE_INTERNAL_ERROR, "Failed to save config");
+        return;
+    }
+
+    sendBrightness(webserver);
 }
 
 /**
