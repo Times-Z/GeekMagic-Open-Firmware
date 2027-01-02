@@ -105,6 +105,14 @@ If your module has no **CS** pin, or if **CS** is already tied low on the PCB, n
 
 Many 1.3" ST7789 modules keep the backlight enabled when **BLK** is left floating. In that case the screen will work without connecting **BLK** at all. If you want firmware-controlled backlight, connect **BLK** to GPIO 5.
 
+The GeekMagic devices turn the backlight on with a LOW level, but the **BLK** pin of many generic modules is active high. If the brightness is inverted (100% turns the screen off), append this flag to the existing `build_flags` in `platformio.ini`:
+
+```ini
+build_flags =
+    ; keep the existing flags
+    -DLCD_BACKLIGHT_ACTIVE_HIGH
+```
+
 Be aware that **GPIO 0** and **GPIO 2** are ESP8266 boot strap pins. This wiring matches the original hardware used by the firmware, but if your module pulls either line to the wrong level during reset the ESP8266 may fail to boot.
 
 <div align="center">
@@ -282,6 +290,11 @@ Note: The Wi-Fi credentials and API token in config.json are migrated to EEPROM 
 - `wifi_password`: Your WiFi password
 - `api_token`: Bearer token for API authentication
 - `lcd_rotation`: Display rotation setting
+- `brightness`: Display brightness in percent (1 to 100, default 100)
+- `night_schedule`: `true` to use `night_brightness` between `night_start` and `night_end` (default `false`)
+- `night_brightness`: Brightness during the night period in percent (0 turns the backlight off, default 20)
+- `night_start` / `night_end`: Night period in minutes after local midnight (default 1320 and 420, 22:00 to 07:00)
+- `utc_offset`: Local time minus UTC in minutes (the web page fills it in from the browser)
 - `ntp_server`: NTP server for time synchronization
 
 Security of stored secrets:

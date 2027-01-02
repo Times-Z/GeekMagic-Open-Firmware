@@ -69,6 +69,23 @@ auto ConfigManager::load() -> bool {
 
     this->lcd_rotation = doc["lcd_rotation"] | lcd_rotation;
 
+    const int day = doc["brightness"] | static_cast<int>(brightness.day);
+    const int night = doc["night_brightness"] | static_cast<int>(brightness.night);
+    const int start = doc["night_start"] | static_cast<int>(brightness.start);
+    const int end = doc["night_end"] | static_cast<int>(brightness.end);
+    const int utcOffset = doc["utc_offset"] | static_cast<int>(brightness.utcOffset);
+
+    if (brightnessValid(day, night, start, end, utcOffset)) {
+        brightness.day = static_cast<uint8_t>(day);
+        brightness.night = static_cast<uint8_t>(night);
+        brightness.schedule = doc["night_schedule"] | brightness.schedule;
+        brightness.start = static_cast<uint16_t>(start);
+        brightness.end = static_cast<uint16_t>(end);
+        brightness.utcOffset = static_cast<int16_t>(utcOffset);
+    } else {
+        Logger::warn("Invalid brightness settings ignored", "ConfigManager");
+    }
+
     String nvs_ssid = secure.get("wifi_ssid", "");
     String nvs_password = secure.get("wifi_password", "");
     String nvs_api_token = secure.get("api_token", "");
@@ -201,6 +218,12 @@ auto ConfigManager::save() -> bool {
     secure.put("wifi_password", this->getPassword());
 
     doc["lcd_rotation"] = lcd_rotation;
+    doc["brightness"] = brightness.day;
+    doc["night_brightness"] = brightness.night;
+    doc["night_schedule"] = brightness.schedule;
+    doc["night_start"] = brightness.start;
+    doc["night_end"] = brightness.end;
+    doc["utc_offset"] = brightness.utcOffset;
     if (!this->ntp_server.empty()) {
         doc["ntp_server"] = this->ntp_server.c_str();
     }

@@ -22,6 +22,7 @@
 
 #include <ArduinoJson.h>
 #include "config/SecureStorage.h"
+#include "display/BrightnessSchedule.h"
 #include <string>
 #include <cstdint>
 #include <SPI.h>
@@ -37,7 +38,11 @@ static constexpr int8_t LCD_RST_GPIO = 2;
 static constexpr uint8_t LCD_SPI_MODE = SPI_MODE3;
 static constexpr uint32_t LCD_SPI_HZ = 40000000;
 static constexpr int8_t LCD_BACKLIGHT_GPIO = 5;
+#ifdef LCD_BACKLIGHT_ACTIVE_HIGH
+static constexpr bool LCD_BACKLIGHT_ACTIVE_LOW = false;
+#else
 static constexpr bool LCD_BACKLIGHT_ACTIVE_LOW = true;
+#endif
 
 class ConfigManager {
    public:
@@ -61,6 +66,7 @@ class ConfigManager {
     std::string filename;
     SecureStorage secure;
     uint8_t lcd_rotation = 4;
+    BrightnessSettings brightness;
     std::string ntp_server;
 
     const char* getNtpServer() const { return ntp_server.c_str(); }

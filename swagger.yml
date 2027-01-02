@@ -266,6 +266,94 @@ paths:
               example:
                 rotation: 4
         required: true
+  /api/v1/display/brightness:
+    get:
+      summary: "Get display brightness and night schedule"
+      operationId: "op_v1_get_api_v1_display_brightness"
+      responses:
+        200:
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: "object"
+        401:
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: "object"
+      tags:
+        - "Display"
+      security:
+        - bearerAuth: []
+      description: "**Requires Authentication** - Get display brightness and night schedule. This endpoint requires a valid bearer token in the Authorization header."
+    post:
+      summary: "Set display brightness and night schedule"
+      operationId: "op_v1_post_api_v1_display_brightness"
+      responses:
+        200:
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: "object"
+        400:
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: "object"
+        401:
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: "object"
+        500:
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: "object"
+      tags:
+        - "Display"
+      security:
+        - bearerAuth: []
+      description: "**Requires Authentication** - Set display brightness and night schedule. This endpoint requires a valid bearer token in the Authorization header."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                brightness:
+                  type: "integer"
+                night_brightness:
+                  type: "integer"
+                night_schedule:
+                  type: "boolean"
+                night_start:
+                  type: "integer"
+                night_end:
+                  type: "integer"
+                utc_offset:
+                  type: "integer"
+              required:
+                - "brightness"
+                - "night_brightness"
+                - "night_schedule"
+                - "night_start"
+                - "night_end"
+                - "utc_offset"
+              example:
+                brightness: 100
+                night_brightness: 20
+                night_schedule: true
+                night_start: 1320
+                night_end: 420
+                utc_offset: 60
+        required: true
   /api/v1/reboot:
     post:
       summary: "Reboot the device"
@@ -698,6 +786,8 @@ components:
 tags:
   - name: "Authentication"
     description: "API Authentication endpoints"
+  - name: "Display"
+    description: "API Display endpoints"
   - name: "GIF"
     description: "API GIF endpoints"
   - name: "NTP"

@@ -18,6 +18,7 @@
  */
 
 #include <SPI.h>
+#include <sigma_delta.h>
 #include <Logger.h>
 #include <array>
 #include <algorithm>
@@ -217,6 +218,66 @@ auto DisplayManager::getGfx() -> Arduino_GFX* { return &g_lcd; }
 static inline void lcdBacklightOn() {
     pinMode((uint8_t)LCD_BACKLIGHT_GPIO, OUTPUT);
     digitalWrite((uint8_t)LCD_BACKLIGHT_GPIO, LCD_BACKLIGHT_ACTIVE_LOW ? LOW : HIGH);
+}
+
+/**
+ * @brief Set the LCD backlight level
+ *
+ * Uses the ESP8266 hardware sigma-delta source, so dimming needs no interrupt and stays steady while GIFs or WiFi keep
+ * the CPU busy. 0 and 100 percent are plain digital levels
+ *
+ * @param percent Brightness in range [0, 100]
+ *
+ * @return void
+ */
+static void lcdBacklightSet(uint8_t percent) {
+    constexpr int DUTY_FULL = 256;
+    constexpr int DUTY_MIN = 3;
+    constexpr uint8_t SLOWEST_PRESCALER = 255;
+    constexpr auto PIN = static_cast<uint8_t>(LCD_BACKLIGHT_GPIO);
+
+    if (percent == BRIGHTNESS_MIN || percent >= BRIGHTNESS_MAX) {
+        const bool lit = percent != BRIGHTNESS_MIN;
+        digitalWrite(PIN, lit != LCD_BACKLIGHT_ACTIVE_LOW ? HIGH : LOW);
+        sigmaDeltaDetachPin(PIN);
+        return;
+    }
+
+    // Square curve, the eye is more sensitive to changes at low levels
+    const int lit = DUTY_MIN + ((DUTY_FULL - DUTY_MIN) * percent * percent / (BRIGHTNESS_MAX * BRIGHTNESS_MAX));
+
+    if (!sigmaDeltaIsPinAttached(PIN)) {
+        sigmaDeltaEnable();
+        sigmaDeltaSetPrescaler(SLOWEST_PRESCALER);
+    }
+
+    sigmaDeltaWrite(0, static_cast<uint8_t>(LCD_BACKLIGHT_ACTIVE_LOW ? DUTY_FULL - lit : lit));
+
+    if (!sigmaDeltaIsPinAttached(PIN)) {
+        sigmaDeltaAttachPin(PIN);
+    }
+}
+
+/**
+ * @brief Apply the brightness for the current time, only touches the backlight when the level changes
+ *
+ * @return void
+ */
+void DisplayManager::updateBrightness() {
+    // The clock starts at 1970, anything before 2020/09/13 means that NTP has not synced yet
+    constexpr time_t REASONABLE_EPOCH = 1600000000;
+    static uint8_t current = BRIGHTNESS_MAX;  // lcdBacklightOn() leaves it fully on
+
+    const time_t now = time(nullptr);
+    const uint8_t wanted = scheduledBrightness(configManager.brightness, now, now > REASONABLE_EPOCH);
+
+    if (wanted == current) {
+        return;
+    }
+
+    current = wanted;
+    lcdBacklightSet(wanted);
+    Logger::info(("Brightness set to " + String(wanted) + "%").c_str(), "DisplayManager");
 }
 
 /**

@@ -299,6 +299,42 @@ def gif_stop(h: APIHandler):
     h.json_response({"status": "stopped"})
 
 
+BRIGHTNESS_RANGES = {
+    "brightness": (1, 100),
+    "night_brightness": (0, 100),
+    "night_start": (0, 1439),
+    "night_end": (0, 1439),
+    "utc_offset": (-720, 840),
+}
+
+
+@router.route("GET", "/api/v1/display/brightness")
+def brightness_get(h: APIHandler):
+    if not check_auth(h):
+        return
+    time.sleep(h.state.get("d.getActionDelay", 0))
+    h.json_response({"status": "ok", **h.state.get("display.brightness")})
+
+
+@router.route("POST", "/api/v1/display/brightness")
+def brightness_set(h: APIHandler):
+    if not check_auth(h):
+        return
+    data = h.read_json()
+    if (
+        not isinstance(data, dict)
+        or type(data.get("night_schedule")) is not bool
+        or any(type(data.get(k)) is not int for k in BRIGHTNESS_RANGES)
+    ):
+        return h.json_response({"status": "error", "message": "Invalid JSON or missing field"}, 400)
+    if any(not lo <= data[k] <= hi for k, (lo, hi) in BRIGHTNESS_RANGES.items()):
+        return h.json_response({"status": "error", "message": "Value out of range"}, 400)
+
+    settings = {k: data[k] for k in (*BRIGHTNESS_RANGES, "night_schedule")}
+    h.state.set("display.brightness", settings)
+    h.json_response({"status": "ok", **settings})
+
+
 @router.route("POST", "/api/v1/reboot")
 def reboot(h: APIHandler):
     if not check_auth(h):
@@ -398,6 +434,15 @@ if __name__ == "__main__":
             {"name": "test.gif", "size": 1000},
             {"name": "[BIG SHOT].gif", "size": 500},
         ],
+    })
+
+    state.set("display.brightness", {
+        "brightness": 100,
+        "night_brightness": 20,
+        "night_schedule": False,
+        "night_start": 1320,
+        "night_end": 420,
+        "utc_offset": 0,
     })
 
     state.set("auth.token", "test-token")
