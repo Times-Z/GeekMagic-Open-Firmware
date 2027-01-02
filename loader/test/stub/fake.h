@@ -86,13 +86,18 @@ extern FakeWiFi WiFi;
 
 // ---- flash and updater ----
 uint32_t crc32(const void *data, size_t length, uint32_t crc = 0xffffffff);
+enum { ACTION_COPY_RAW = 1 };
+struct eboot_command { uint32_t magic, action, args[29], crc32; };
 extern int ebootClears;
-inline void eboot_command_clear() { ebootClears++; }
+extern eboot_command ebootCommand;  // magic 0: no command
+inline void eboot_command_clear() { ebootClears++; ebootCommand = {}; }
+inline int eboot_command_read(eboot_command *c) { *c = ebootCommand; return ebootCommand.magic ? 0 : 1; }
 extern uint8_t flash[0x400000];
-extern uint32_t realSize, sketchSize;
+extern uint32_t realSize, sketchSize, chipMode;
 extern bool flashBroken;
 struct FakeEsp {
   uint32_t getFlashChipRealSize() { return realSize; }
+  uint32_t getFlashChipMode() { return chipMode; }
   uint32_t getFreeSketchSpace() { return 0x100000 - ((sketchSize + 4095) & ~4095u); }  // 4m3m, as in the core
   bool flashEraseSector(uint32_t n) { memset(flash + n * 4096, 0xFF, 4096); return true; }
   bool flashWrite(uint32_t at, const uint32_t *d, size_t n) {
@@ -108,6 +113,7 @@ extern FakeEsp ESP;
 struct FakeUpdate {
   bool running = false, scheduled = false;
   size_t want = 0, got = 0, start = 0;
+  size_t damageAt = 0;  // flash byte that does not keep what was written
   bool begin(size_t n, int) {
     size_t room = (n + 4095) & ~4095u;
     start = 0x100000 - room;
@@ -115,11 +121,21 @@ struct FakeUpdate {
     running = true; want = n; got = 0;
     return true;
   }
-  size_t write(const uint8_t *d, size_t n) { if (!running || got + n > want) return 0; memcpy(flash + start + got, d, n); got += n; return n; }
+  size_t write(const uint8_t *d, size_t n) {
+    if (!running || got + n > want) return 0;
+    memcpy(flash + start + got, d, n);
+    if (got == 0) flash[start + 2] = chipMode;  // the updater sets the flash mode of the chip
+    got += n;
+    return n;
+  }
   bool end(bool evenIfRemaining = false) {
     if (!running) return false;
     running = false;
-    if (evenIfRemaining || got == want) scheduled = true;
+    if (evenIfRemaining || got == want) {
+      scheduled = true;
+      ebootCommand = {1, ACTION_COPY_RAW, {uint32_t(start), 0, uint32_t(got)}, 0};
+      if (damageAt) flash[start + damageAt] ^= 1;
+    }
     return scheduled;
   }
   bool isRunning() { return running; }

@@ -54,6 +54,7 @@ static constexpr uint32_t FLASH_4MB = 0x400000;
 static constexpr uint32_t FS_END = 0x3FA000;
 static constexpr uint32_t FS_BLOCK = 8192;
 
+static constexpr uint32_t APP_MODE = 2;              // flash mode, the updater sets the one of the chip
 static constexpr uint32_t APP_OFFSET = 4096;         // the app image follows the boot loader sector
 static constexpr uint32_t APP_FIELDS = 4112;         // image size and CRC written by elf2bin
 static constexpr uint32_t APP_FIELDS_END = 4120;
@@ -414,6 +415,7 @@ static uint32_t appSize = 0;
 static uint32_t appCrc = 0;
 static uint32_t appRoom = 0;
 static uint8_t appFields[APP_FIELDS_END - APP_FIELDS];
+static uint8_t appMode = 0;
 
 /**
  * @brief Close the updater and make sure that no copy is scheduled
@@ -450,6 +452,10 @@ static auto checkFirmware(const uint8_t* data, size_t length) -> const char* {
     for (size_t i = 0; i < length; i++, appReceived++) {
         uint8_t value = data[i];
 
+        if (appReceived == APP_MODE) {
+            appMode = value;
+        }
+
         if (appReceived == APP_OFFSET && value != ESP_MAGIC) {
             return NOT_ESP8266;
         }
@@ -475,6 +481,46 @@ static auto checkFirmware(const uint8_t* data, size_t length) -> const char* {
     }
 
     return nullptr;
+}
+
+/**
+ * @brief Read the staged image back from the flash and check its CRC again
+ *
+ * Neither the updater nor the boot loader does it, and a bad copy over the loader needs UART
+ */
+static auto checkStaged() -> bool {
+    eboot_command command;
+
+    if (eboot_command_read(&command) != 0 || command.action != ACTION_COPY_RAW || command.args[2] != appSize) {
+        return false;
+    }
+
+    uint32_t crc = 0xFFFFFFFF;
+
+    for (uint32_t offset = 0; offset < appSize; offset += SECTOR) {
+        if (!ESP.flashRead(command.args[0] + offset, reinterpret_cast<uint32_t*>(sector), SECTOR)) {
+            return false;
+        }
+
+        if (offset == 0) {
+            if (sector[APP_MODE] != static_cast<uint8_t>(ESP.getFlashChipMode())) {
+                return false;
+            }
+
+            sector[APP_MODE] = appMode;
+        } else if (offset == APP_OFFSET) {
+            if (memcmp(sector + APP_FIELDS - APP_OFFSET, appFields, sizeof(appFields)) != 0) {
+                return false;
+            }
+
+            memset(sector + APP_FIELDS - APP_OFFSET, 0, sizeof(appFields));
+        }
+
+        crc = crc32(sector, std::min(SECTOR, appSize - offset), crc);
+        yield();
+    }
+
+    return crc == readLe32(appFields + 4);
 }
 
 static void handleFirmwareUpload() {
@@ -537,11 +583,14 @@ static void handleFirmwareUpload() {
 
         if (error != nullptr) {
             cancelFirmware();
-        } else if (Update.end(true)) {
-            uploadOk = true;
-        } else {
+        } else if (!Update.end(true)) {
             eboot_command_clear();
             error = PSTR("updater refused the image");
+        } else if (!checkStaged()) {
+            eboot_command_clear();
+            error = PSTR("flash read back failed");
+        } else {
+            uploadOk = true;
         }
     } else if (upload.status == UPLOAD_FILE_ABORTED) {
         cancelFirmware();

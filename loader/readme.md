@@ -39,7 +39,7 @@ The loader is built with the `4m3m` layout, so the staged firmware never overlap
 
 ## Checks
 
-- **Firmware:** ESP8266 header, size and the CRC-32 that the build stores in the image. Compressed files are refused.
+- **Firmware:** ESP8266 header, size and the CRC-32 that the build stores in the image. After staging, the image is read back from the flash and the CRC-32 is checked again before the reboot. Compressed files are refused.
 - **Filesystem:** LittleFS header, layout and exact file size before anything is erased. Each sector is read back after writing, and the CRC-32 of the file computed by the browser must match. With `curl`, send it in the `X-CRC32` header (optional).
 
 The loader cannot tell if a firmware and a filesystem belong together.

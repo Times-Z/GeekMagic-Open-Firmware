@@ -6,7 +6,7 @@
 
 uint16_t fb[240 * 240];
 uint8_t flash[0x400000];
-uint32_t realSize = 0x400000, sketchSize = 306320;
+uint32_t realSize = 0x400000, sketchSize = 306672, chipMode = 2;
 bool flashBroken = false;
 FakeSpi SPI;
 FakeSerial Serial;
@@ -14,6 +14,7 @@ FakeWiFi WiFi;
 FakeEsp ESP;
 FakeUpdate Update;
 int ebootClears = 0, restarts = 0;
+eboot_command ebootCommand = {};
 void FakeEsp::restart() { restarts++; }
 
 uint32_t crc32(const void *data, size_t length, uint32_t crc) {  // same as the core
@@ -89,6 +90,7 @@ static void send(const char *url, const Bytes &img, long cut = -1, const char *c
   server.crc = crc;
   server.code = 0;
   Update.scheduled = false;
+  ebootCommand = {};
   u.contentLength = img.size() + 200;
   u.status = UPLOAD_FILE_START;
   route->up();
@@ -129,7 +131,7 @@ int main(int argc, char **argv) {
     before.assign(flash, flash + sizeof flash);
     int r = restarts;
     send("/update", app, -1, "", i == 2 ? "4_firmware" : nullptr);
-    check(server.code == 200 && Update.scheduled && restarts == r + 1 && !memcmp(flash + Update.start, app.data(), app.size()), "firmware staged and scheduled");
+    check(server.code == 200 && ebootCommand.magic && restarts == r + 1 && flash[Update.start + 2] == chipMode && !memcmp(flash + Update.start + 3, app.data() + 3, app.size() - 3), "firmware staged and scheduled");
     check(same(0, (sketchSize + 4095) & ~4095u) && same(0x100000, 0x400000), "staging stays between the loader and 0x100000");
     const bool overlaps = app.size() > Update.start;
     check(overlaps == (app.size() > 0x80000), overlaps ? "larger than 512 KB: the copy overwrites its source" : "the copy never reaches its source, a reset can redo it");
@@ -163,7 +165,7 @@ int main(int argc, char **argv) {
     fill(); int r = restarts, e = ebootClears; bool wrote;
     send("/update", b, cut);
     wrote = !same(0x4B000, 0x100000);
-    check((cut >= 0 || server.code == 400) && !Update.scheduled && restarts == r && same(0, 0x4B000) && same(0x100000, 0x400000) && (!wrote || ebootClears > e), name);
+    check((cut >= 0 || server.code == 400) && !ebootCommand.magic && restarts == r && same(0, 0x4B000) && same(0x100000, 0x400000) && (!wrote || ebootClears > e), name);
   };
   x = app; x[0] = 0x1F; x[1] = 0x8B; refusedApp(x, ".bin.gz");
   x = app; x.resize(app.size() - 1000); refusedApp(x, "truncated");
@@ -175,9 +177,17 @@ int main(int argc, char **argv) {
   refusedApp({}, "empty upload");
   refusedApp(app, "interrupted", app.size() / 2);
   shot(shotDir, "7_firmware_failed");
+  for (size_t at : {size_t(1), size_t(2), size_t(4112), size_t(4116), app.size() / 2, app.size() - 1}) {
+    Update.damageAt = at;
+    refusedApp(app, ("flash damaged at byte " + std::to_string(at)).c_str());
+  }
+  Update.damageAt = 0;
   int r = restarts;
   send("/update", app);
-  check(server.code == 200 && Update.scheduled && restarts == r + 1, "second try works without a restart");
+  check(server.code == 200 && ebootCommand.magic && restarts == r + 1, "second try works without a restart");
+  chipMode = 3;
+  send("/update", app);
+  check(server.code == 200 && ebootCommand.magic && flash[Update.start + 2] == 3, "flash mode changed by the updater is accepted");
 
   printf("%s\n", failures ? "loader_test: FAILED" : "loader_test: ok");
   return failures != 0;
